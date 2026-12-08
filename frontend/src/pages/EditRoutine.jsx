@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ROUTINE_CATEGORIES } from "../utils/categoryMeta";
-import { API_BASE_URL } from "../config/api";
+import { apiFetch } from "../utils/apiClient";
+import { useToast } from "../context/useToast";
 import "./EditRoutine.css";
 
 function EditRoutine() {
   const navigate = useNavigate();
   const { routineId } = useParams();
+  const toast = useToast();
 
   // =========================
   // BASIC ROUTINE DATA
@@ -52,20 +54,11 @@ function EditRoutine() {
     const fetchRoutine = async () => {
       try {
         setLoading(true);
-        const token = localStorage.getItem("token");
-
         let routine = null;
 
         // Try single routine endpoint first
         try {
-          const response = await fetch(
-            `${API_BASE_URL}/api/routines/${routineId}`,
-            {
-              headers: {
-                Authorization: `Bearer ${token}`,
-              },
-            }
-          );
+          const response = await apiFetch(`/api/routines/${routineId}`);
           if (response.ok) {
             const data = await response.json();
             routine = data.routine;
@@ -76,14 +69,7 @@ function EditRoutine() {
 
         // Fallback to all routines endpoint if needed
         if (!routine) {
-          const allResponse = await fetch(
-            `${API_BASE_URL}/api/routines/all`,
-            {
-              headers: {
-                Authorization: `Bearer ${token}`,
-              },
-            }
-          );
+          const allResponse = await apiFetch("/api/routines/all");
           const allData = await allResponse.json();
           if (allResponse.ok && Array.isArray(allData.routines)) {
             routine = allData.routines.find((r) => r._id === routineId);
@@ -91,7 +77,7 @@ function EditRoutine() {
         }
 
         if (!routine) {
-          alert("Routine not found");
+          toast.error("Routine not found");
           navigate("/my-routines");
           return;
         }
@@ -117,7 +103,7 @@ function EditRoutine() {
         );
       } catch (error) {
         console.error("Error loading routine:", error);
-        alert("Something went wrong while loading the routine.");
+        toast.error("Something went wrong while loading the routine.");
       } finally {
         setLoading(false);
       }
@@ -126,7 +112,7 @@ function EditRoutine() {
     if (routineId) {
       fetchRoutine();
     }
-  }, [routineId, navigate]);
+  }, [routineId, navigate, toast]);
 
   // =========================
   // WEEKDAY FUNCTIONS
@@ -152,7 +138,7 @@ function EditRoutine() {
       dateNumber < 1 ||
       dateNumber > 31
     ) {
-      alert("Please enter a date between 1 and 31");
+      toast.warning("Please enter a date between 1 and 31");
       return;
     }
 
@@ -176,7 +162,7 @@ function EditRoutine() {
   // =========================
   const addSpecificDate = () => {
     if (!newSpecificDate) {
-      alert("Please select a date");
+      toast.warning("Please select a date");
       return;
     }
 
@@ -229,7 +215,7 @@ function EditRoutine() {
     e.preventDefault();
 
     if (!title.trim()) {
-      alert("Please enter a routine title");
+      toast.warning("Please enter a routine title");
       return;
     }
 
@@ -238,7 +224,7 @@ function EditRoutine() {
       frequency === "weekly" &&
       weekdays.length === 0
     ) {
-      alert("Please select at least one weekday");
+      toast.warning("Please select at least one weekday");
       return;
     }
 
@@ -247,7 +233,7 @@ function EditRoutine() {
       frequency === "monthly" &&
       monthDates.length === 0
     ) {
-      alert("Please add at least one date of the month");
+      toast.warning("Please add at least one date of the month");
       return;
     }
 
@@ -256,7 +242,7 @@ function EditRoutine() {
       frequency === "specific" &&
       specificDates.length === 0
     ) {
-      alert("Please add at least one specific date");
+      toast.warning("Please add at least one specific date");
       return;
     }
 
@@ -267,45 +253,34 @@ function EditRoutine() {
     try {
       setSaving(true);
 
-      const token = localStorage.getItem("token");
-
-      const response = await fetch(
-        `${API_BASE_URL}/api/routines/${routineId}`,
-        {
-          method: "PUT",
-
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-
-          body: JSON.stringify({
-            title,
-            description,
-            category,
-            frequency,
-            weekdays,
-            monthDates,
-            specificDates,
-            tasks: validTasks,
-          }),
-        }
-      );
+      const response = await apiFetch(`/api/routines/${routineId}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          title,
+          description,
+          category,
+          frequency,
+          weekdays,
+          monthDates,
+          specificDates,
+          tasks: validTasks,
+        }),
+      });
 
       const data = await response.json();
 
       if (!response.ok) {
-        alert(data.message || "Failed to update routine");
+        toast.error(data.message || "Failed to update routine");
         return;
       }
 
-      alert("Routine updated successfully! 🎉");
+      toast.success("Routine updated successfully!");
 
       navigate("/my-routines");
     } catch (error) {
       console.error("Error updating routine:", error);
 
-      alert("Something went wrong while updating the routine.");
+      toast.error("Something went wrong while updating the routine.");
     } finally {
       setSaving(false);
     }

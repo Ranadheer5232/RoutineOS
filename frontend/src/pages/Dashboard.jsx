@@ -1,20 +1,31 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import "./Dashboard.css";
 import Sidebar from "../components/Sidebar";
+import ConfirmModal from "../components/ConfirmModal";
+import { useToast } from "../context/useToast";
+import { useAuth } from "../context/useAuth";
 import { triggerFullCelebration } from "../utils/confetti";
 import { ROUTINE_CATEGORIES, getCategoryMeta } from "../utils/categoryMeta";
-import { API_BASE_URL } from "../config/api";
+import { apiFetch, getLocalTodayParams, getLocalDateString } from "../utils/apiClient";
 
 function Dashboard() {
   const navigate = useNavigate();
-
-  const user = JSON.parse(localStorage.getItem("user"));
+  const toast = useToast();
+  const { user } = useAuth();
 
   const [routines, setRoutines] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState("");
   const [currentStreak, setCurrentStreak] = useState(0);
+  const [deleteTargetId, setDeleteTargetId] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [quickTaskInputs, setQuickTaskInputs] = useState({});
+  const [addingTaskRoutineId, setAddingTaskRoutineId] = useState(null);
+  const [deleteTaskTarget, setDeleteTaskTarget] = useState(null);
+  const [deletingTask, setDeletingTask] = useState(false);
+  const analyticsSeqRef = useRef(0);
 
   const [notificationsEnabled, setNotificationsEnabled] = useState(() => {
     return (
@@ -41,7 +52,7 @@ function Dashboard() {
   // =========================
   const toggleNotifications = async () => {
     if (!("Notification" in window)) {
-      alert("Browser notifications are not supported in this browser.");
+      toast.warning("Browser notifications are not supported in this browser.");
       return;
     }
 
@@ -52,8 +63,11 @@ function Dashboard() {
       if (newState) {
         new Notification("RoutineOS Reminders Active 🔔", {
           body: "You'll receive reminders for scheduled routine tasks.",
-          icon: "/favicon.ico",
+          icon: "/favicon.svg",
         });
+        toast.info("Browser reminders enabled.");
+      } else {
+        toast.info("Browser reminders paused.");
       }
       return;
     }
@@ -65,11 +79,12 @@ function Dashboard() {
         localStorage.setItem("routineOS_notifications", "true");
         new Notification("RoutineOS Reminders Active 🔔", {
           body: "Notifications enabled! We'll help you keep your daily streak.",
-          icon: "/favicon.ico",
+          icon: "/favicon.svg",
         });
+        toast.success("Notifications enabled!");
       }
     } else {
-      alert(
+      toast.warning(
         "Notifications are blocked in browser settings. Please allow notifications for this site."
       );
     }
@@ -90,7 +105,7 @@ function Dashboard() {
         body: `You have ${remaining} routine task${
           remaining > 1 ? "s" : ""
         } remaining for today. Keep your streak alive!`,
-        icon: "/favicon.ico",
+        icon: "/favicon.svg",
       });
     }
 
@@ -108,82 +123,38 @@ function Dashboard() {
 
   const fetchRoutines = async () => {
     try {
-      setLoading(true);
-
-      const token = localStorage.getItem("token");
-
-      const response = await fetch(
-        `${API_BASE_URL}/api/routines`,
-        {
-          method: "GET",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
-        }
-      );
+      const response = await apiFetch(`/api/routines?${getLocalTodayParams()}`, {
+        method: "GET",
+      });
 
       const data = await response.json();
 
       if (!response.ok) {
-        console.error(data.message || "Failed to fetch routines");
+        setErrorMsg(data.message || "Failed to fetch routines");
         return;
       }
 
+      setErrorMsg("");
       setRoutines(data.routines || []);
+      if (typeof data.currentStreak === "number") {
+        setCurrentStreak(data.currentStreak);
+      }
     } catch (error) {
       console.error("Error fetching routines:", error);
+      setErrorMsg("Unable to load routines. Please try again.");
     } finally {
       setLoading(false);
     }
   };
 
   // =========================
-  // FETCH STREAK
-  // =========================
-
-  const fetchStreak = async () => {
-    try {
-      const token = localStorage.getItem("token");
-
-      const response = await fetch(
-        `${API_BASE_URL}/api/routines/streak`,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        console.error(data.message || "Failed to fetch streak");
-        return;
-      }
-
-      setCurrentStreak(data.currentStreak || 0);
-    } catch (error) {
-      console.error("Error fetching streak:", error);
-    }
-  };
-
-  // =========================
-  // FETCH ANALYTICS
+  // FETCH ANALYTICS (INCLUDES STREAK)
   // =========================
 
   const fetchAnalytics = async () => {
+    const seq = ++analyticsSeqRef.current;
     try {
-      const token = localStorage.getItem("token");
-
-      const response = await fetch(
-        `${API_BASE_URL}/api/routines/analytics`,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
+      const response = await apiFetch(`/api/routines/analytics?${getLocalTodayParams()}`);
 
       const data = await response.json();
 
@@ -192,7 +163,11 @@ function Dashboard() {
         return;
       }
 
+      if (seq !== analyticsSeqRef.current) return;
       setAnalytics(data);
+      if (typeof data.currentStreak === "number") {
+        setCurrentStreak(data.currentStreak);
+      }
     } catch (error) {
       console.error("Error fetching analytics:", error);
     }
@@ -204,24 +179,12 @@ function Dashboard() {
 
   const toggleTask = async (routineId, taskId) => {
     try {
-      const token = localStorage.getItem("token");
+      const todayDate = getLocalDateString(new Date());
 
-      const now = new Date();
-
-      const todayDate = `${now.getFullYear()}-${String(
-        now.getMonth() + 1
-      ).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-
-      const response = await fetch(
-        `${API_BASE_URL}/api/routines/${routineId}/tasks/${taskId}/toggle`,
+      const response = await apiFetch(
+        `/api/routines/${routineId}/tasks/${taskId}/toggle`,
         {
           method: "PATCH",
-
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-
           body: JSON.stringify({
             date: todayDate,
           }),
@@ -231,10 +194,11 @@ function Dashboard() {
       const data = await response.json();
 
       if (!response.ok) {
-        alert(data.message || "Failed to update task");
+        toast.error(data.message || "Failed to update task");
         return;
       }
 
+      let allCompleted = false;
       setRoutines((previousRoutines) => {
         const updated = previousRoutines.map((routine) => {
           if (routine._id !== routineId) return routine;
@@ -261,20 +225,21 @@ function Dashboard() {
         );
 
         if (total > 0 && completed === total) {
-          triggerFullCelebration();
-          setNotificationMsg("🎉 AMAZING! You completed 100% of your routines today! 🌟");
-          setTimeout(() => setNotificationMsg(""), 5000);
+          allCompleted = true;
         }
 
         return updated;
       });
 
-      fetchStreak();
+      if (allCompleted) {
+        triggerFullCelebration();
+        toast.success("AMAZING! You completed 100% of your routines today!");
+      }
+
       fetchAnalytics();
     } catch (error) {
       console.error("Error updating task:", error);
-
-      alert("Something went wrong while updating the task.");
+      toast.error("Something went wrong while updating the task.");
     }
   };
 
@@ -282,43 +247,127 @@ function Dashboard() {
   // DELETE ROUTINE
   // =========================
 
-  const deleteRoutine = async (routineId) => {
-    const confirmDelete = window.confirm(
-      "Are you sure you want to delete this entire routine? This action cannot be undone."
-    );
-
-    if (!confirmDelete) return;
+  const confirmDeleteRoutine = async () => {
+    if (!deleteTargetId || deleting) return;
 
     try {
-      const token = localStorage.getItem("token");
-
-      const response = await fetch(
-        `${API_BASE_URL}/api/routines/${routineId}`,
-        {
-          method: "DELETE",
-
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
+      setDeleting(true);
+      const response = await apiFetch(`/api/routines/${deleteTargetId}`, {
+        method: "DELETE",
+      });
 
       const data = await response.json();
 
       if (!response.ok) {
-        alert(data.message || "Failed to delete routine");
+        toast.error(data.message || "Failed to delete routine");
         return;
       }
 
-      alert("Routine deleted successfully 🗑️");
+      toast.success("Routine deleted successfully");
+      setDeleteTargetId(null);
 
-      fetchRoutines();
-      fetchAnalytics();
-      fetchStreak();
+      await Promise.all([fetchRoutines(), fetchAnalytics()]);
     } catch (error) {
       console.error("Error deleting routine:", error);
+      toast.error("Something went wrong while deleting the routine.");
+    } finally {
+      setDeleting(false);
+    }
+  };
 
-      alert("Something went wrong while deleting the routine.");
+  // =========================
+  // QUICK-TASK HANDLERS
+  // =========================
+
+  const handleQuickAddTask = async (e, routineId) => {
+    e.preventDefault();
+    if (addingTaskRoutineId === routineId) return;
+
+    const rawTitle = quickTaskInputs[routineId] || "";
+    const trimmed = rawTitle.trim();
+    if (!trimmed) {
+      toast.warning("Please enter a task title");
+      return;
+    }
+
+    try {
+      setAddingTaskRoutineId(routineId);
+      const response = await apiFetch(`/api/routines/${routineId}/tasks`, {
+        method: "POST",
+        body: JSON.stringify({ title: trimmed }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        toast.error(data.message || "Failed to add task");
+        return;
+      }
+
+      setRoutines((prev) =>
+        prev.map((routine) => {
+          if (routine._id !== routineId) return routine;
+          return {
+            ...routine,
+            tasks: [
+              ...(routine.tasks || []),
+              {
+                _id: data.task._id,
+                title: data.task.title,
+                completedDates: data.task.completedDates || [],
+                completed: false,
+              },
+            ],
+          };
+        })
+      );
+
+      setQuickTaskInputs((prev) => ({ ...prev, [routineId]: "" }));
+      toast.success("Task added");
+      fetchAnalytics();
+    } catch (error) {
+      console.error("Error adding quick task:", error);
+      toast.error("Something went wrong while adding the task.");
+    } finally {
+      setAddingTaskRoutineId(null);
+    }
+  };
+
+  const confirmDeleteTask = async () => {
+    if (!deleteTaskTarget || deletingTask) return;
+    const { routineId, taskId } = deleteTaskTarget;
+
+    try {
+      setDeletingTask(true);
+      const response = await apiFetch(`/api/routines/${routineId}/tasks/${taskId}`, {
+        method: "DELETE",
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        toast.error(data.message || "Failed to delete task");
+        return;
+      }
+
+      setRoutines((prev) =>
+        prev.map((routine) => {
+          if (routine._id !== routineId) return routine;
+          return {
+            ...routine,
+            tasks: (routine.tasks || []).filter((t) => t._id !== taskId),
+          };
+        })
+      );
+
+      toast.success("Task deleted");
+      setDeleteTaskTarget(null);
+      fetchAnalytics();
+    } catch (error) {
+      console.error("Error deleting task:", error);
+      toast.error("Something went wrong while deleting the task.");
+    } finally {
+      setDeletingTask(false);
     }
   };
 
@@ -327,9 +376,15 @@ function Dashboard() {
   // =========================
 
   useEffect(() => {
-    fetchRoutines();
-    fetchStreak();
-    fetchAnalytics();
+    let active = true;
+    const loadDashboard = async () => {
+      await Promise.all([fetchRoutines(), fetchAnalytics()]);
+      if (!active) return;
+    };
+    loadDashboard();
+    return () => {
+      active = false;
+    };
   }, []);
 
   // =========================
@@ -356,7 +411,7 @@ function Dashboard() {
   // MOTIVATIONAL MESSAGE
   // =========================
 
-  let motivationalMessage = "";
+  let motivationalMessage;
 
   if (totalTasks === 0) {
     motivationalMessage =
@@ -436,6 +491,13 @@ function Dashboard() {
           </div>
 
         </header>
+
+        {/* ERROR FEEDBACK BANNER */}
+        {errorMsg && (
+          <div className="dashboard-toast-banner" style={{ backgroundColor: "#fee2e2", color: "#991b1b" }}>
+            {errorMsg}
+          </div>
+        )}
 
         {/* NOTIFICATION FEEDBACK TOAST */}
         {notificationMsg && (
@@ -784,7 +846,7 @@ function Dashboard() {
                       <button
                         className="delete-routine-button"
                         onClick={() =>
-                          deleteRoutine(routine._id)
+                          setDeleteTargetId(routine._id)
                         }
                       >
                         🗑️ Delete
@@ -806,46 +868,83 @@ function Dashboard() {
                     🔄 {routine.frequency}
                   </div>
 
-                  {routine.tasks &&
-                    routine.tasks.length > 0 && (
+                  <div className="routine-tasks">
 
-                      <div className="routine-tasks">
+                    <h4>Tasks</h4>
 
-                        <h4>Tasks</h4>
+                    {(routine.tasks || []).map((task) => (
 
-                        {routine.tasks.map((task) => (
+                      <div
+                        className={`task-item ${
+                          task.completed
+                            ? "completed-task"
+                            : ""
+                        }`}
+                        key={task._id}
+                      >
 
-                          <div
-                            className={`task-item ${
-                              task.completed
-                                ? "completed-task"
-                                : ""
-                            }`}
-                            key={task._id}
-                          >
+                        <input
+                          type="checkbox"
+                          checked={task.completed}
+                          onChange={() =>
+                            toggleTask(
+                              routine._id,
+                              task._id
+                            )
+                          }
+                        />
 
-                            <input
-                              type="checkbox"
-                              checked={task.completed}
-                              onChange={() =>
-                                toggleTask(
-                                  routine._id,
-                                  task._id
-                                )
-                              }
-                            />
+                        <span className="task-item-title">
+                          {task.title}
+                        </span>
 
-                            <span>
-                              {task.title}
-                            </span>
-
-                          </div>
-
-                        ))}
+                        <button
+                          type="button"
+                          className="quick-task-delete-btn"
+                          aria-label={`Delete task ${task.title}`}
+                          title="Delete task"
+                          onClick={() =>
+                            setDeleteTaskTarget({
+                              routineId: routine._id,
+                              taskId: task._id,
+                              title: task.title,
+                            })
+                          }
+                        >
+                          ✕
+                        </button>
 
                       </div>
 
-                    )}
+                    ))}
+
+                    <form
+                      className="quick-task-form"
+                      onSubmit={(e) => handleQuickAddTask(e, routine._id)}
+                    >
+                      <input
+                        type="text"
+                        className="quick-task-input"
+                        placeholder="Add a quick task..."
+                        value={quickTaskInputs[routine._id] || ""}
+                        onChange={(e) =>
+                          setQuickTaskInputs((prev) => ({
+                            ...prev,
+                            [routine._id]: e.target.value,
+                          }))
+                        }
+                        disabled={addingTaskRoutineId === routine._id}
+                      />
+                      <button
+                        type="submit"
+                        className="quick-task-add-btn"
+                        disabled={addingTaskRoutineId === routine._id}
+                      >
+                        {addingTaskRoutineId === routine._id ? "Adding..." : "+ Add"}
+                      </button>
+                    </form>
+
+                  </div>
 
                 </div>
                   );
@@ -858,6 +957,30 @@ function Dashboard() {
         </section>
 
       </main>
+
+      <ConfirmModal
+        isOpen={Boolean(deleteTargetId)}
+        title="Delete Routine"
+        description="Are you sure you want to delete this entire routine? This action cannot be undone."
+        confirmLabel="Delete Routine"
+        cancelLabel="Cancel"
+        variant="danger"
+        loading={deleting}
+        onConfirm={confirmDeleteRoutine}
+        onCancel={() => setDeleteTargetId(null)}
+      />
+
+      <ConfirmModal
+        isOpen={Boolean(deleteTaskTarget)}
+        title="Delete Task"
+        description={`Are you sure you want to delete "${deleteTaskTarget?.title || "this task"}"?`}
+        confirmLabel="Delete Task"
+        cancelLabel="Cancel"
+        variant="danger"
+        loading={deletingTask}
+        onConfirm={confirmDeleteTask}
+        onCancel={() => setDeleteTaskTarget(null)}
+      />
     </div>
   );
 }

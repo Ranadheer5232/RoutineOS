@@ -1,19 +1,12 @@
 import { useEffect, useState, useMemo } from "react";
 import Sidebar from "../components/Sidebar";
-import { API_BASE_URL } from "../config/api";
+import { apiFetch, getLocalDateString } from "../utils/apiClient";
 import "./History.css";
 
 function History() {
   // =========================
   // DATE HELPERS
   // =========================
-  const getLocalDateString = (date = new Date()) => {
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, "0");
-    const day = String(date.getDate()).padStart(2, "0");
-    return `${year}-${month}-${day}`;
-  };
-
   const todayString = getLocalDateString(new Date());
 
   const getYesterdayDate = () => {
@@ -27,18 +20,14 @@ function History() {
   const [dayRoutines, setDayRoutines] = useState([]);
   const [allRoutines, setAllRoutines] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState("");
 
   // =========================
   // FETCH ALL ROUTINES (FOR CALENDAR DOTS)
   // =========================
   const fetchAllRoutines = async () => {
     try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`${API_BASE_URL}/api/routines/all`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
+      const response = await apiFetch("/api/routines/all");
 
       const data = await response.json();
       if (response.ok) {
@@ -54,28 +43,23 @@ function History() {
   // =========================
   const fetchHistoryForDate = async (date) => {
     try {
-      setLoading(true);
-      const token = localStorage.getItem("token");
-
-      const response = await fetch(
-        `${API_BASE_URL}/api/routines?date=${date}`,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
+      const tzOffset = new Date().getTimezoneOffset();
+      const response = await apiFetch(
+        `/api/routines?date=${encodeURIComponent(date)}&tzOffset=${encodeURIComponent(tzOffset)}`
       );
 
       const data = await response.json();
       if (!response.ok) {
-        console.error(data.message || "Failed to load history");
+        setErrorMsg(data.message || "Failed to load history");
         setDayRoutines([]);
         return;
       }
 
+      setErrorMsg("");
       setDayRoutines(data.routines || []);
     } catch (error) {
       console.error("Error loading history:", error);
+      setErrorMsg("Unable to load history records.");
       setDayRoutines([]);
     } finally {
       setLoading(false);
@@ -83,11 +67,25 @@ function History() {
   };
 
   useEffect(() => {
-    fetchAllRoutines();
+    let active = true;
+    (async () => {
+      await fetchAllRoutines();
+      if (!active) return;
+    })();
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
-    fetchHistoryForDate(selectedDate);
+    let active = true;
+    (async () => {
+      await fetchHistoryForDate(selectedDate);
+      if (!active) return;
+    })();
+    return () => {
+      active = false;
+    };
   }, [selectedDate]);
 
   // =========================
@@ -319,6 +317,12 @@ function History() {
             Browse your past routine records, review completed tasks, and track consistency.
           </p>
         </div>
+
+        {errorMsg && (
+          <div role="alert" style={{ padding: "12px 16px", marginBottom: "16px", borderRadius: "10px", backgroundColor: "#fee2e2", color: "#991b1b" }}>
+            {errorMsg}
+          </div>
+        )}
 
         {/* TOP SECTION: CALENDAR TRACKER & DATE CONTROLS */}
         <div className="history-top-grid">

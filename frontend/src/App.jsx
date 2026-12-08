@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 
+import ErrorBoundary from "./components/ErrorBoundary";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
 import Dashboard from "./pages/Dashboard";
@@ -10,11 +11,13 @@ import History from "./pages/History";
 import MyRoutines from "./pages/MyRoutines";
 import Analytics from "./pages/Analytics";
 import Achievements from "./pages/Achievements";
+import Profile from "./pages/Profile";
 
 function App() {
   return (
     <BrowserRouter>
-      <Routes>
+      <ErrorBoundary>
+        <Routes>
         {/* Public Routes */}
         <Route path="/" element={<Login />} />
         <Route path="/register" element={<Register />} />
@@ -79,14 +82,25 @@ function App() {
           }
         />
         <Route
-  path="/achievements"
-  element={
-    <ProtectedRoute>
-      <Achievements />
-    </ProtectedRoute>
-  }
-/>
+          path="/achievements"
+          element={
+            <ProtectedRoute>
+              <Achievements />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Profile & Account Settings */}
+        <Route
+          path="/profile"
+          element={
+            <ProtectedRoute>
+              <Profile />
+            </ProtectedRoute>
+          }
+        />
       </Routes>
+      </ErrorBoundary>
     </BrowserRouter>
   );
 }

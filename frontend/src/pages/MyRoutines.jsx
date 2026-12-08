@@ -2,15 +2,21 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import "./MyRoutines.css";
 import Sidebar from "../components/Sidebar";
+import ConfirmModal from "../components/ConfirmModal";
+import { useToast } from "../context/useToast";
 import { ROUTINE_CATEGORIES, getCategoryMeta } from "../utils/categoryMeta";
-import { API_BASE_URL } from "../config/api";
+import { apiFetch } from "../utils/apiClient";
 
 function MyRoutines() {
   const navigate = useNavigate();
+  const toast = useToast();
 
   const [routines, setRoutines] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState("");
+  const [deleteTargetId, setDeleteTargetId] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   // =========================
   // FETCH ALL ROUTINES
@@ -18,77 +24,68 @@ function MyRoutines() {
 
   const fetchRoutines = async () => {
     try {
-      setLoading(true);
-
-      const token = localStorage.getItem("token");
-
-      const response = await fetch(
-        `${API_BASE_URL}/api/routines/all`,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
+      const response = await apiFetch("/api/routines/all");
 
       const data = await response.json();
 
       if (!response.ok) {
-        console.error(data.message || "Failed to load routines");
+        setErrorMsg(data.message || "Failed to load routines");
         return;
       }
 
+      setErrorMsg("");
       setRoutines(data.routines || []);
     } catch (error) {
       console.error("Error loading routines:", error);
+      setErrorMsg("Unable to load routines. Please try again.");
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchRoutines();
+    let active = true;
+    (async () => {
+      await fetchRoutines();
+      if (!active) return;
+    })();
+    return () => {
+      active = false;
+    };
   }, []);
 
   // =========================
   // DELETE ROUTINE
   // =========================
 
-  const handleDelete = async (routineId) => {
-    const confirmed = window.confirm(
-      "Are you sure you want to delete this routine?"
-    );
-
-    if (!confirmed) return;
+  const confirmDelete = async () => {
+    if (!deleteTargetId || deleting) return;
 
     try {
-      const token = localStorage.getItem("token");
-
-      const response = await fetch(
-        `${API_BASE_URL}/api/routines/${routineId}`,
-        {
-          method: "DELETE",
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
+      setDeleting(true);
+      const response = await apiFetch(`/api/routines/${deleteTargetId}`, {
+        method: "DELETE",
+      });
 
       const data = await response.json();
 
       if (!response.ok) {
-        alert(data.message || "Failed to delete routine");
+        toast.error(data.message || "Failed to delete routine");
         return;
       }
 
       setRoutines((previousRoutines) =>
         previousRoutines.filter(
-          (routine) => routine._id !== routineId
+          (routine) => routine._id !== deleteTargetId
         )
       );
+      toast.success("Routine deleted successfully");
+      setDeleteTargetId(null);
     } catch (error) {
       console.error("Error deleting routine:", error);
-      alert("Something went wrong while deleting the routine.");
+      toast.error("Something went wrong while deleting the routine.");
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -194,6 +191,12 @@ function MyRoutines() {
                 </button>
               );
             })}
+          </div>
+        )}
+
+        {errorMsg && (
+          <div className="my-routines-error" role="alert" style={{ padding: "12px 16px", marginBottom: "16px", borderRadius: "10px", backgroundColor: "#fee2e2", color: "#991b1b" }}>
+            {errorMsg}
           </div>
         )}
 
@@ -316,7 +319,7 @@ function MyRoutines() {
                   <button
                     className="my-routine-delete-btn"
                     onClick={() =>
-                      handleDelete(routine._id)
+                      setDeleteTargetId(routine._id)
                     }
                   >
                     🗑 Delete
@@ -334,6 +337,17 @@ function MyRoutines() {
 
       </main>
 
+      <ConfirmModal
+        isOpen={Boolean(deleteTargetId)}
+        title="Delete Routine"
+        description="Are you sure you want to delete this routine? This action cannot be undone."
+        confirmLabel="Delete Routine"
+        cancelLabel="Cancel"
+        variant="danger"
+        loading={deleting}
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleteTargetId(null)}
+      />
     </div>
   );
 }

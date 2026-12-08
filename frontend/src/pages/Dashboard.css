@@ -1094,3 +1094,73 @@ body.dark-mode .routine-category-badge {
   border-color: #2563eb;
   color: #93c5fd;
 }
+
+/* =========================
+   QUICK-TASK INLINE CONTROLS
+========================= */
+
+.task-item-title {
+  flex: 1;
+}
+
+.quick-task-delete-btn {
+  margin-left: auto;
+  background: transparent;
+  border: none;
+  color: #9ca3af;
+  cursor: pointer;
+  font-size: 14px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  line-height: 1;
+}
+
+.quick-task-delete-btn:hover {
+  background: #fee2e2;
+  color: #dc2626;
+}
+
+.quick-task-form {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.quick-task-input {
+  flex: 1;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid #d1d5db;
+  font-size: 14px;
+  outline: none;
+}
+
+.quick-task-input:focus {
+  border-color: #2563eb;
+}
+
+.quick-task-add-btn {
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: none;
+  background: #2563eb;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.quick-task-add-btn:hover:not(:disabled) {
+  background: #1d4ed8;
+}
+
+.quick-task-add-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+body.dark-mode .quick-task-delete-btn:hover {
+  background: #451a1a;
+  color: #f87171;
+}

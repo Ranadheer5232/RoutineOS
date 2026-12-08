@@ -1,10 +1,14 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { API_BASE_URL } from "../config/api";
+import { apiFetch } from "../utils/apiClient";
+import { useAuth } from "../context/useAuth";
+import { useToast } from "../context/useToast";
 import "./Login.css";
 
 function Login() {
   const navigate = useNavigate();
+  const { loginSuccess } = useAuth();
+  const toast = useToast();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -19,38 +23,33 @@ function Login() {
     setLoading(true);
 
     try {
-      const response = await fetch(
-        `${API_BASE_URL}/api/auth/login`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            email,
-            password,
-          }),
-        }
-      );
+      const response = await apiFetch("/api/auth/login", {
+        method: "POST",
+        skipUnauthorizedEvent: true,
+        body: JSON.stringify({
+          email,
+          password,
+        }),
+      });
 
       const data = await response.json();
 
       if (!response.ok) {
-        setMessage(data.message || "Login failed");
+        const errText = data.message || "Login failed";
+        setMessage(errText);
+        toast.error(errText);
         return;
       }
 
-      // Save JWT token
-      localStorage.setItem("token", data.token);
+      loginSuccess(data.user, data.csrfToken);
 
-      // Save user information
-      localStorage.setItem("user", JSON.stringify(data.user));
-
+      toast.success("Welcome back!");
       // Redirect to Dashboard
       navigate("/dashboard");
     } catch (error) {
       console.error(error);
       setMessage("Unable to connect to the server");
+      toast.error("Unable to connect to the server");
     } finally {
       setLoading(false);
     }

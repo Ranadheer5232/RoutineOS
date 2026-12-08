@@ -2,11 +2,13 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ROUTINE_CATEGORIES } from "../utils/categoryMeta";
 import { ROUTINE_TEMPLATES } from "../data/routineTemplates";
-import { API_BASE_URL } from "../config/api";
+import { apiFetch } from "../utils/apiClient";
+import { useToast } from "../context/useToast";
 import "./AddRoutine.css";
 
 const AddRoutine = () => {
   const navigate = useNavigate();
+  const toast = useToast();
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -71,7 +73,7 @@ const AddRoutine = () => {
       dateNumber < 1 ||
       dateNumber > 31
     ) {
-      alert("Please enter a date between 1 and 31");
+      toast.warning("Please enter a date between 1 and 31");
       return;
     }
 
@@ -93,7 +95,7 @@ const AddRoutine = () => {
   // =========================
   const addSpecificDate = () => {
     if (!newSpecificDate) {
-      alert("Please select a date");
+      toast.warning("Please select a date");
       return;
     }
 
@@ -138,13 +140,13 @@ const AddRoutine = () => {
     e.preventDefault();
 
     if (!title.trim()) {
-      alert("Please enter a routine title");
+      toast.warning("Please enter a routine title");
       return;
     }
 
     // Validate weekly schedule
     if (frequency === "weekly" && weekdays.length === 0) {
-      alert("Please select at least one weekday");
+      toast.warning("Please select at least one weekday");
       return;
     }
 
@@ -153,7 +155,7 @@ const AddRoutine = () => {
       frequency === "monthly" &&
       monthDates.length === 0
     ) {
-      alert("Please add at least one date of the month");
+      toast.warning("Please add at least one date of the month");
       return;
     }
 
@@ -162,7 +164,7 @@ const AddRoutine = () => {
       frequency === "specific" &&
       specificDates.length === 0
     ) {
-      alert("Please add at least one specific date");
+      toast.warning("Please add at least one specific date");
       return;
     }
 
@@ -173,45 +175,36 @@ const AddRoutine = () => {
     try {
       setLoading(true);
 
-      const token = localStorage.getItem("token");
-
-      const response = await fetch(
-        `${API_BASE_URL}/api/routines`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            title,
-            description,
-            category,
-            frequency,
-            weekdays,
-            monthDates,
-            specificDates,
-            tasks: validTasks,
-          }),
-        }
-      );
+      const response = await apiFetch("/api/routines", {
+        method: "POST",
+        body: JSON.stringify({
+          title,
+          description,
+          category,
+          frequency,
+          weekdays,
+          monthDates,
+          specificDates,
+          tasks: validTasks,
+        }),
+      });
 
       const data = await response.json();
 
       if (!response.ok) {
-        alert(
+        toast.error(
           data.message || "Failed to create routine"
         );
         return;
       }
 
-      alert("Routine created successfully! 🎉");
+      toast.success("Routine created successfully!");
 
       navigate("/dashboard");
     } catch (error) {
       console.error("Error creating routine:", error);
 
-      alert(
+      toast.error(
         "Something went wrong. Please try again."
       );
     } finally {

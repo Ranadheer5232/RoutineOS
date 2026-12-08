@@ -1,76 +1,60 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import Sidebar from "../components/Sidebar";
+import { useToast } from "../context/useToast";
 import { exportRoutinesToCSV, exportRoutinesToJSON } from "../utils/exportData";
-import { API_BASE_URL } from "../config/api";
+import { apiFetch, getLocalTodayParams } from "../utils/apiClient";
 import "./Analytics.css";
 
 function Analytics() {
-  const navigate = useNavigate();
-
+  const toast = useToast();
   const [analytics, setAnalytics] = useState(null);
   const [allRoutines, setAllRoutines] = useState([]);
   const [streak, setStreak] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState("");
   const [timeframe, setTimeframe] = useState("weekly"); // "weekly" | "monthly"
-  const [exportToast, setExportToast] = useState("");
 
   // =========================
-  // FETCH ANALYTICS
+  // FETCH ANALYTICS (INCLUDES STREAK)
   // =========================
   const fetchAnalytics = async () => {
     try {
-      setLoading(true);
-      const token = localStorage.getItem("token");
+      const tzParams = getLocalTodayParams();
 
-      const [analyticsResponse, streakResponse, routinesResponse] = await Promise.all([
-        fetch(`${API_BASE_URL}/api/routines/analytics`, {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }),
-        fetch(`${API_BASE_URL}/api/routines/streak`, {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }),
-        fetch(`${API_BASE_URL}/api/routines/all`, {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }),
+      const [analyticsResponse, routinesResponse] = await Promise.all([
+        apiFetch(`/api/routines/analytics?${tzParams}`),
+        apiFetch("/api/routines/all"),
       ]);
 
       const analyticsData = await analyticsResponse.json();
-      const streakData = await streakResponse.json();
       const routinesData = await routinesResponse.json();
 
       if (!analyticsResponse.ok) {
-        console.error(analyticsData.message || "Failed to load analytics");
+        setErrorMsg(analyticsData.message || "Failed to load analytics");
         return;
       }
 
+      setErrorMsg("");
       setAnalytics(analyticsData);
       setAllRoutines(routinesData.routines || []);
-
-      if (streakResponse.ok) {
-        setStreak(
-          streakData.currentStreak !== undefined
-            ? streakData.currentStreak
-            : analyticsData.currentStreak || 0
-        );
-      } else if (analyticsData.currentStreak !== undefined) {
-        setStreak(analyticsData.currentStreak);
-      }
+      setStreak(analyticsData.currentStreak || 0);
     } catch (error) {
       console.error("Error loading analytics:", error);
+      setErrorMsg("Unable to load analytics. Please try again.");
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchAnalytics();
+    let active = true;
+    (async () => {
+      await fetchAnalytics();
+      if (!active) return;
+    })();
+    return () => {
+      active = false;
+    };
   }, []);
 
   // =========================
@@ -188,6 +172,12 @@ function Analytics() {
             <p>Track your consistency, analyze trends, and view detailed progress.</p>
           </div>
         </div>
+
+        {errorMsg && (
+          <div role="alert" style={{ padding: "12px 16px", marginBottom: "16px", borderRadius: "10px", backgroundColor: "#fee2e2", color: "#991b1b" }}>
+            {errorMsg}
+          </div>
+        )}
 
         {loading ? (
           <div className="analytics-loading">
@@ -464,9 +454,8 @@ function Analytics() {
                   type="button"
                   className="export-btn csv-btn"
                   onClick={() => {
-                    exportRoutinesToCSV(allRoutines, analytics);
-                    setExportToast("📊 CSV file downloaded successfully!");
-                    setTimeout(() => setExportToast(""), 4000);
+                    exportRoutinesToCSV(allRoutines);
+                    toast.success("CSV file downloaded successfully!");
                   }}
                 >
                   📊 Download CSV Spreadsheet
@@ -477,19 +466,12 @@ function Analytics() {
                   className="export-btn json-btn"
                   onClick={() => {
                     exportRoutinesToJSON(allRoutines, analytics);
-                    setExportToast("💾 JSON backup downloaded successfully!");
-                    setTimeout(() => setExportToast(""), 4000);
+                    toast.success("JSON backup downloaded successfully!");
                   }}
                 >
                   💾 Download JSON Backup
                 </button>
               </div>
-
-              {exportToast && (
-                <div className="export-toast-msg">
-                  {exportToast}
-                </div>
-              )}
             </section>
           </>
         )}

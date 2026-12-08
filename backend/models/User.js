@@ -20,6 +20,26 @@ const userSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+
+    passwordChangedAt: {
+      type: Date,
+      default: null,
+    },
+
+    notificationPreferences: {
+      enabled: {
+        type: Boolean,
+        default: false,
+      },
+      reminderTime: {
+        type: String,
+        default: "09:00",
+      },
+      timezone: {
+        type: String,
+        default: "UTC",
+      },
+    },
   },
   {
     timestamps: true,

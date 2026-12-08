@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import Sidebar from "../components/Sidebar";
 import { triggerAchievementUnlock } from "../utils/confetti";
-import { API_BASE_URL } from "../config/api";
+import { apiFetch, getLocalTodayParams } from "../utils/apiClient";
 import "./Achievements.css";
 
 function Achievements() {
   const [achievements, setAchievements] = useState([]);
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState("");
 
   // =========================
   // FETCH ACHIEVEMENTS
@@ -15,33 +16,30 @@ function Achievements() {
 
   const fetchAchievements = async () => {
     try {
-      setLoading(true);
-
-      const token = localStorage.getItem("token");
-
-      const response = await fetch(
-        `${API_BASE_URL}/api/achievements`,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
+      const response = await apiFetch(`/api/achievements?${getLocalTodayParams()}`);
 
       const data = await response.json();
 
       if (!response.ok) {
-        console.error(
-          data.message || "Failed to load achievements"
-        );
+        setErrorMsg(data.message || "Failed to load achievements");
         return;
       }
 
+      setErrorMsg("");
       const achList = data.achievements || [];
       setAchievements(achList);
       setStats(data.stats || null);
 
-      if (achList.some((a) => a.unlocked)) {
+      const unlockedIds = achList.filter((a) => a.unlocked).map((a) => a.id);
+      let seenIds = [];
+      try {
+        seenIds = JSON.parse(localStorage.getItem("routineOS_seen_achievements") || "[]");
+      } catch {
+        seenIds = [];
+      }
+      const hasNewUnlock = unlockedIds.some((id) => !seenIds.includes(id));
+      if (hasNewUnlock) {
+        localStorage.setItem("routineOS_seen_achievements", JSON.stringify(unlockedIds));
         setTimeout(() => triggerAchievementUnlock(), 300);
       }
     } catch (error) {
@@ -49,13 +47,21 @@ function Achievements() {
         "Error loading achievements:",
         error
       );
+      setErrorMsg("Unable to load achievements. Please try again.");
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchAchievements();
+    let active = true;
+    (async () => {
+      await fetchAchievements();
+      if (!active) return;
+    })();
+    return () => {
+      active = false;
+    };
   }, []);
 
   // =========================
@@ -97,6 +103,12 @@ function Achievements() {
             </p>
           </div>
         </div>
+
+        {errorMsg && (
+          <div role="alert" style={{ padding: "12px 16px", marginBottom: "16px", borderRadius: "10px", backgroundColor: "#fee2e2", color: "#991b1b" }}>
+            {errorMsg}
+          </div>
+        )}
 
         {loading ? (
 

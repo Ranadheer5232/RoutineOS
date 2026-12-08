@@ -1,6 +1,7 @@
 import { useContext } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
-import { ThemeContext } from "../context/ThemeContext";
+import { ThemeContext } from "../context/ThemeContextObject";
+import { useAuth } from "../context/useAuth";
 import "./Sidebar.css";
 
 function Sidebar() {
@@ -8,11 +9,10 @@ function Sidebar() {
   const location = useLocation();
 
   const { darkMode, toggleDarkMode } = useContext(ThemeContext);
+  const { logout } = useAuth();
 
-  const handleLogout = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
-
+  const handleLogout = async () => {
+    await logout();
     navigate("/");
   };
 
@@ -46,6 +46,11 @@ function Sidebar() {
       name: "Achievements",
       icon: "🏆",
       path: "/achievements",
+    },
+    {
+      name: "Profile",
+      icon: "👤",
+      path: "/profile",
     },
   ];
 

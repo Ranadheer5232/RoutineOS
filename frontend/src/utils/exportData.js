@@ -1,5 +1,12 @@
-﻿// Export routines and history records to CSV
-export const exportRoutinesToCSV = (routines = [], analytics = {}) => {
+// Sanitize a cell value to prevent CSV formula injection (Excel / Google Sheets)
+export const sanitizeCsvCell = (value) => {
+  const str = String(value ?? "");
+  const neutralized = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+  return `"${neutralized.replace(/"/g, '""')}"`;
+};
+
+// Export routines and history records to CSV
+export const exportRoutinesToCSV = (routines = []) => {
   const rows = [
     ["Routine Title", "Category", "Frequency", "Task Title", "Total Completed Days", "Created At"],
   ];
@@ -13,22 +20,22 @@ export const exportRoutinesToCSV = (routines = [], analytics = {}) => {
       routine.tasks.forEach((task) => {
         const completedDaysCount = (task.completedDates || []).length;
         rows.push([
-          `"${routine.title.replace(/"/g, '""')}"`,
-          `"${category}"`,
-          `"${freq}"`,
-          `"${task.title.replace(/"/g, '""')}"`,
+          sanitizeCsvCell(routine.title),
+          sanitizeCsvCell(category),
+          sanitizeCsvCell(freq),
+          sanitizeCsvCell(task.title),
           completedDaysCount,
-          `"${createdAt}"`,
+          sanitizeCsvCell(createdAt),
         ]);
       });
     } else {
       rows.push([
-        `"${routine.title.replace(/"/g, '""')}"`,
-        `"${category}"`,
-        `"${freq}"`,
-        "N/A",
+        sanitizeCsvCell(routine.title),
+        sanitizeCsvCell(category),
+        sanitizeCsvCell(freq),
+        sanitizeCsvCell("N/A"),
         0,
-        `"${createdAt}"`,
+        sanitizeCsvCell(createdAt),
       ]);
     }
   });

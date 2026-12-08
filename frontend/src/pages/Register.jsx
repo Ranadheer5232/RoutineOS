@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { API_BASE_URL } from "../config/api";
+import { apiFetch } from "../utils/apiClient";
+import { useToast } from "../context/useToast";
 import "./Login.css";
 
 function Register() {
   const navigate = useNavigate();
+  const toast = useToast();
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -20,30 +22,28 @@ function Register() {
     setLoading(true);
 
     try {
-      const response = await fetch(
-        `${API_BASE_URL}/api/auth/register`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            name,
-            email,
-            password,
-          }),
-        }
-      );
+      const response = await apiFetch("/api/auth/register", {
+        method: "POST",
+        skipUnauthorizedEvent: true,
+        body: JSON.stringify({
+          name,
+          email,
+          password,
+        }),
+      });
 
       const data = await response.json();
 
       if (!response.ok) {
-        setMessage(data.message || "Registration failed");
+        const errText = data.message || "Registration failed";
+        setMessage(errText);
+        toast.error(errText);
         setLoading(false);
         return;
       }
 
       setMessage("Account created successfully! Redirecting to login...");
+      toast.success("Account created successfully!");
 
       setTimeout(() => {
         navigate("/");
@@ -51,6 +51,7 @@ function Register() {
     } catch (error) {
       console.error(error);
       setMessage("Unable to connect to the server");
+      toast.error("Unable to connect to the server");
     } finally {
       setLoading(false);
     }
