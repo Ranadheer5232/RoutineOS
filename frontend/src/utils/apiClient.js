@@ -24,22 +24,23 @@ const readCsrfCookie = () => {
 };
 
 export const ensureCsrfToken = async () => {
-  if (inMemoryCsrfToken) return inMemoryCsrfToken;
-
   const fromCookie = readCsrfCookie();
   if (fromCookie) {
     inMemoryCsrfToken = fromCookie;
     return inMemoryCsrfToken;
   }
 
+  if (inMemoryCsrfToken) return inMemoryCsrfToken;
+
   const res = await fetch(`${API_BASE_URL}/api/auth/csrf-token`, {
     method: "GET",
     credentials: "include",
+    cache: "no-store",
   });
 
   if (res.ok) {
     const data = await res.json();
-    inMemoryCsrfToken = data.csrfToken || null;
+    inMemoryCsrfToken = readCsrfCookie() || data.csrfToken || null;
   }
 
   return inMemoryCsrfToken;

@@ -659,3 +659,61 @@ test("Expired JWTs and cross-user routine/task access are rejected", async () =>
     Routine.findOneAndDelete = origFindOneAndDelete;
   }
 });
+
+test("Production Vercel proxy CSRF registration flow succeeds with Cache-Control: no-store and SAME_SITE_PROXY=true", async () => {
+  const origEnv = process.env.NODE_ENV;
+  const origClientUrl = process.env.CLIENT_URL;
+  const origProxy = process.env.SAME_SITE_PROXY;
+
+  process.env.NODE_ENV = "production";
+  process.env.CLIENT_URL = "https://my-routineos-os.vercel.app";
+  process.env.SAME_SITE_PROXY = "true";
+
+  const origFindOne = User.findOne;
+  const origCreate = User.create;
+  User.findOne = async () => null;
+  User.create = async ({ name, email }) => ({
+    _id: new mongoose.Types.ObjectId(),
+    name,
+    email,
+  });
+
+  try {
+    // 1. Fetch CSRF token as proxied from Vercel
+    const csrfRes = await fetch(`${baseUrl}/api/auth/csrf-token`, {
+      headers: { Origin: "https://my-routineos-os.vercel.app" },
+    });
+    assert.equal(csrfRes.status, 200);
+    assert.equal(csrfRes.headers.get("cache-control"), "no-store");
+
+    const { csrfToken } = await csrfRes.json();
+    const { map, rawList } = extractCookies(csrfRes);
+    assert.equal(map.routineos_csrf, csrfToken);
+    const csrfCookieHeader = rawList.find((c) => c.startsWith("routineos_csrf="));
+    assert.ok(csrfCookieHeader.includes("Secure"));
+    assert.ok(csrfCookieHeader.includes("SameSite=Lax"));
+
+    // 2. Register with matching CSRF cookie + X-CSRF-Token header and production Origin
+    const regRes = await fetch(`${baseUrl}/api/auth/register`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "https://my-routineos-os.vercel.app",
+        Cookie: `routineos_csrf=${csrfToken}`,
+        "X-CSRF-Token": csrfToken,
+      },
+      body: JSON.stringify({
+        name: "Prod User",
+        email: "prod@example.com",
+        password: "password123",
+      }),
+    });
+    assert.equal(regRes.status, 201);
+  } finally {
+    User.findOne = origFindOne;
+    User.create = origCreate;
+    process.env.NODE_ENV = origEnv;
+    process.env.CLIENT_URL = origClientUrl;
+    process.env.SAME_SITE_PROXY = origProxy;
+  }
+});

@@ -31,12 +31,11 @@ app.use(helmet());
 app.use(cookieParser());
 
 const buildCorsOptions = () => {
-  const allowedOrigins = getAllowedOrigins();
-
   return {
     origin: (origin, callback) => {
       // Allow non-browser requests (e.g., curl, health checks, Node test fetch) with no Origin header
       if (!origin) return callback(null, true);
+      const allowedOrigins = getAllowedOrigins();
       const normalizedOrigin = origin.replace(/\/+$/, "");
       if (allowedOrigins.includes(normalizedOrigin)) {
         return callback(null, true);

@@ -25,6 +25,7 @@ const getCsrfToken = (req, res) => {
       ? existing
       : generateCsrfToken();
 
+  res.set("Cache-Control", "no-store");
   res.cookie(CSRF_COOKIE_NAME, csrfToken, getCsrfCookieOptions());
   res.status(200).json({ csrfToken });
 };
