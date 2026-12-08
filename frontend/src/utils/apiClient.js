@@ -30,7 +30,7 @@ export const ensureCsrfToken = async () => {
     return inMemoryCsrfToken;
   }
 
-  if (inMemoryCsrfToken) return inMemoryCsrfToken;
+  if (API_BASE_URL && inMemoryCsrfToken) return inMemoryCsrfToken;
 
   const res = await fetch(`${API_BASE_URL}/api/auth/csrf-token`, {
     method: "GET",

@@ -114,3 +114,11 @@ test("Service worker defines push and notificationclick handlers without caching
   assert.equal(swSrc.includes('addEventListener("notificationclick"'), true);
   assert.equal(swSrc.includes('/api/'), true);
 });
+
+test("api.js enforces same-origin on *.vercel.app and apiClient requires live cookie on same-origin", () => {
+  const apiSrc = fs.readFileSync(path.join(srcRoot, "config/api.js"), "utf8");
+  const apiClientSrc = fs.readFileSync(path.join(srcRoot, "utils/apiClient.js"), "utf8");
+
+  assert.equal(apiSrc.includes('.endsWith(".vercel.app")'), true);
+  assert.equal(apiClientSrc.includes("if (API_BASE_URL && inMemoryCsrfToken)"), true);
+});

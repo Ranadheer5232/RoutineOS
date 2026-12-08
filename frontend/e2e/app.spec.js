@@ -9,7 +9,18 @@ test.describe("RoutineOS End-to-End Journeys", () => {
     await page.goto("/dashboard");
     await expect(page).toHaveURL("/");
 
-    // 2. Register a new user
+    // 2. Register a new user and verify CSRF initialization, cookie storage, and X-CSRF-Token header
+    let csrfInitCalled = false;
+    let registerHeaderToken = null;
+    page.on("request", (req) => {
+      if (req.url().includes("/api/auth/csrf-token")) {
+        csrfInitCalled = true;
+      }
+      if (req.url().includes("/api/auth/register") && req.method() === "POST") {
+        registerHeaderToken = req.headers()["x-csrf-token"] || null;
+      }
+    });
+
     await page.goto("/register");
     await page.getByPlaceholder("Enter your name").fill("E2E User");
     await page.getByPlaceholder("Enter your email").fill("e2e@example.com");
@@ -17,6 +28,14 @@ test.describe("RoutineOS End-to-End Journeys", () => {
     await page.getByRole("button", { name: "Create Account" }).click();
 
     await expect(page.locator(".toast-message", { hasText: "Account created successfully!" })).toBeVisible();
+    expect(csrfInitCalled).toBe(true);
+    expect(registerHeaderToken).toBeTruthy();
+
+    const preLoginCookies = await context.cookies();
+    const csrfCookie = preLoginCookies.find((c) => c.name === "routineos_csrf");
+    expect(csrfCookie).toBeTruthy();
+    expect(csrfCookie.value).toBe(registerHeaderToken);
+
     await expect(page).toHaveURL("/", { timeout: 5000 });
 
     // 3. Login
